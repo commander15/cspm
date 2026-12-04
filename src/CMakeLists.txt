@@ -23,7 +23,9 @@ qt_add_executable(cspm main.cpp
     resources.qrc
     utils/db.h utils/db.cpp
     pm/packagedatabase.h pm/packagedatabase.cpp
-    core/model.h core/model.cpp
+    qeloquent/qeloquent.h qeloquent/migrations.cpp
+    qeloquent/models/model.h
+    qeloquent/models/package.h qeloquent/models/package.cpp
 )
 
 target_compile_definitions(cspm PRIVATE
@@ -31,7 +33,7 @@ target_compile_definitions(cspm PRIVATE
 )
 
 if (CSPM_REGISTRY_URL)
-    target_compile_definitions(cspm PRIVATE CSPM_REGISTRY_URL="${CSPM_REGISTRY_URL}")
+    target_compile_definitions(cspm PRIVATE CSPM_REGISTRY_URL="${CSPM_REGISTRY_URL}" CSPM_DEV)
 endif()
 
 target_link_libraries(cspm PRIVATE Qt6::Core Qt6::Network Qt6::Sql nlohmann_json nlohmann_json_schema_validator QEloquent)

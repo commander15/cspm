@@ -2,7 +2,6 @@
 #define PACKAGEMANAGER_H
 
 #include <core/command.h>
-#include <pm/packagedatabase.h>
 #include <pm/steps/packagestep.h>
 
 #include <QObject>
@@ -18,7 +17,7 @@ class PackageManager : public QObject
 
 public:
     struct SearchOptions {
-        enum MatchType { ExactMatch, RelativeMatch, StrictMatch };
+        enum MatchType { ExactMatch, RelativeMatch, PartialMatch };
         MatchType match = RelativeMatch;
     };
 
@@ -33,13 +32,14 @@ public:
     QUrl registryUrl() const;
     static QString rootDir();
 
-    bool fetchIndex();
-    bool fetchMetas();
-    void reloadPackages();
+    bool updatePackages();
+    bool fetchIndex(const std::function<void(Package &package, const QStringList &versions)> &callback = nullptr);
+    bool fetchMeta(const Package &package);
+    int fetchVersions(const Package &package, const QStringList &versions);
 
-    QList<QPair<Package, QList<PackageVersion>>> search(const QString &query, const SearchOptions &options) const;
-    QPair<Package, QList<PackageVersion>> get(const QString &packageName) const;
-    QPair<Package, QList<PackageVersion>> get(const QString &packageName, const QString &versionFilter) const;
+    QList<Package> search(const QString &query, const SearchOptions &options) const;
+    Package get(const QString &packageName) const;
+    Package get(const QString &packageName, const QString &versionFilter) const;
 
     QStringList prepareInstall(const QStringList &packageNames) const;
 
@@ -69,9 +69,6 @@ private:
     QString m_packagesDir;
     QString m_packagesTarget;
     QString m_packagesTemp;
-    QJsonObject m_packagesCache;
-
-    PackageDatabase db;
 };
 
 

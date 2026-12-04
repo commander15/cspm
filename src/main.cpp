@@ -2,11 +2,9 @@
 #include <QCommandLineParser>
 #include <QTimer>
 
-#include <QEloquent/connection.h>
-
 #include "core/command.h"
 #include "build/buildcommand.h"
-#include "utils/db.h"
+#include "qeloquent/qeloquent.h"
 
 #include "pm/packagemanager.h"
 #include "pm/commands/updatecommand.h"
@@ -44,7 +42,8 @@ int main(int argc, char *argv[])
     app.setApplicationName("cspm");
     app.setApplicationVersion(CSPM_VERSION);
 
-    if (!initDatabase(PackageManager::rootDir() + "/database.db")) {
+    const QEloquent::Result<QEloquent::Connection> connection = QEloquentBridge::init(PackageManager::rootDir() + "/database.db");
+    if (!connection) {
         return 1;
     }
 
@@ -68,16 +67,4 @@ int main(int argc, char *argv[])
     });
 
     return app.exec();
-}
-
-bool initDatabase(const QString &path)
-{
-    QEloquent::Connection con = QEloquent::Connection::addConnection(QSqlDatabase::defaultConnectionName(), "QSQLITE", path);
-
-    if (!con.open()) {
-        //ConsoleStreams::std().out << db.lastError().;
-        return false;
-    }
-
-    return DB::runMigrations();
 }

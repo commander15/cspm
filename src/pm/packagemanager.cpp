@@ -7,6 +7,8 @@
 #include <pm/steps/packagefetchstep.h>
 #include <pm/steps/packageinstallstep.h>
 
+#include <QEloquent/transactionguard.h>
+
 #ifdef Q_OS_WIN
 #   include <windows.h>
 #endif
@@ -14,6 +16,8 @@
 #include <QDir>
 #include <QFile>
 #include <QQueue>
+
+using namespace QEloquent;
 
 PackageManager::PackageManager(Command *command, QObject *parent)
     : QObject{parent}
@@ -38,8 +42,6 @@ PackageManager::PackageManager(Command *command, QObject *parent)
 
     m_packagesTemp = QDir::tempPath() + "/cspm/packages";
     mkDir(m_packagesTemp);
-
-    reloadPackages();
 }
 
 QUrl PackageManager::registryUrl() const
@@ -59,24 +61,37 @@ QUrl PackageManager::registryUrl() const
 
 QString PackageManager::rootDir()
 {
+#ifdef CSPM_DEV
+    QDir dir(QDir::currentPath() + "/.cspm");
+#else
     QDir dir(QDir::homePath() + "/.cspm");
+#endif
+
     if (!dir.exists() && !dir.mkpath("."))
         return QString();
     return dir.absolutePath();
 }
 
-bool PackageManager::fetchIndex()
+bool PackageManager::updatePackages()
+{
+    auto callback = [this](Package &pkg, const QStringList &versions) {
+        fetchMeta(pkg);
+        fetchVersions(pkg, versions);
+    };
+
+    TransactionGuard guard;
+    if (!fetchIndex(callback))
+        return false;
+    return guard.commit();
+}
+
+bool PackageManager::fetchIndex(const std::function<void (Package &, const QStringList &)> &callback)
 {
     const HttpResponse response = HTTP::get(url("/index.json"), console);
 
     if (!response.success()) {
         console.err << response.errorString << Qt::endl;
         return false;
-    }
-
-    auto p = Package::find(1);
-    if (p) {
-        auto versions = p->versions();
     }
 
     QString message;
@@ -97,140 +112,91 @@ bool PackageManager::fetchIndex()
     for (const QString &packageName : packageNames) {
         const QJsonObject packageObject = packages.value(packageName).toObject();
 
-        int packageId = -1;
-        DB::select("id FROM packages WHERE name = ?", { packageName }, [&packageId](const QVariantHash &record) {
-            packageId = record.value("id").toInt();
-        });
-
-        QVariantMap data;
-        data.insert("name", packageName);
-        data.insert("display_name", packageObject.value("display_name"));
-        data.insert("description", packageObject.value("description"));
-
-        if (data.contains("cmake_name"))
-            data.insert("cmake_name", packageObject.value("cmake_name"));
-
-        if (packageId == -1) {
-            DB::insert("packages", data, &packageId);
-        } else {
-            DB::update("packages", data, "id = " + QString::number(packageId));
-        }
+        Package package = Package::where("name", packageName).first().value_or(Package());
+        package.fill(packageObject);
+        if (package.save() && callback)
+            callback(package, packageObject.value("versions").toVariant().toStringList());
     }
 
-    QFile file(m_packagesFile);
-    if (!file.open(QIODevice::WriteOnly)) {
-        console.err << file.errorString() << Qt::endl;
-        return false;
-    }
-
-    file.write(response.data);
-    if (!file.flush()) {
-        console.err << file.errorString() << Qt::endl;
-        return false;
-    }
-    file.close();
-
-    reloadPackages();
     return true;
 }
 
-bool PackageManager::fetchMetas()
+bool PackageManager::fetchMeta(const Package &package)
 {
-    reloadPackages();
+    const QString packageRemotePath = "/packages/" + package.name();
+    const QString packageLocalPath = m_packagesDir + '/' + package.name();
+    QDir(packageLocalPath).mkpath(".");
 
-    QStringList names = m_packagesCache.keys();
-    names.sort();
+    const HttpResponse response = HTTP::get(url(packageRemotePath + "/meta.json"), console);
+    if (!response.success()) {
+        console.err << response.errorString << Qt::endl;
+        return false;
+    }
 
-    for (const QString &packageName : std::as_const(names)) {
-        const QString packageRemotePath = "/packages/" + packageName;
-        const QString packageLocalPath = m_packagesDir + '/' + packageName;
-        QDir(packageLocalPath).mkpath(".");
+    QString msg;
+    if (!JSON::validate(":/pm/json/schemas/package_meta.json", response.data, &msg)) {
+        console.err << "invalid meta file for package " << package.name() << ": " << msg << Qt::endl;
+        return false;
+    }
 
-        const HttpResponse response = HTTP::get(url(packageRemotePath + "/meta.json"), console);
+    return true;
+}
+
+int PackageManager::fetchVersions(const Package &package, const QStringList &versions)
+{
+    const QString packageRemotePath = "/packages/" + package.name();
+
+    int fetched = 0;
+    for (const QString &versionStr : versions) {
+        const QStringList remoteNames = { 'v' + versionStr, versionStr };
+        HttpResponse response;
+
+        for (const QString &remoteName : remoteNames) {
+            response = HTTP::get(url(packageRemotePath + '/' + remoteName + ".json"), console);
+            if (response.success())
+                break;
+        }
+
         if (!response.success()) {
-            console.err << response.errorString << Qt::endl;
             continue;
         }
 
-        QString msg;
-        if (!JSON::validate(":/pm/json/schemas/package_meta.json", response.data, &msg)) {
-            console.err << "invalid meta file for package " << packageName << ": " << msg << Qt::endl;
-            continue;
-        }
+        PackageVersion version = PackageVersion::where("package_id", package.id())
+                                     .andWhere("version", versionStr).first()
+                                     .value_or(PackageVersion());
 
-        QFile file(packageLocalPath + "/meta.json");
-        if (!file.open(QIODevice::WriteOnly)) {
-            continue;
-        }
+        version.version = versionStr;
+        version.manifest = JSON::parse(response.data).toObject();
 
-        file.write(response.data);
-        file.flush();
-        file.close();
-
-        const QStringList versions = m_packagesCache.value(packageName).toObject().value("versions").toVariant().toStringList();
-        for (const QString &versionStr : versions) {
-            const QStringList remoteNames = { 'v' + versionStr, versionStr };
-            HttpResponse response;
-
-            for (const QString &remoteName : remoteNames) {
-                response = HTTP::get(url(packageRemotePath + '/' + remoteName + ".json"), console);
-                if (response.success())
-                    break;
-            }
-
-            if (!response.success()) {
-                continue;
-            }
-
-            file.setFileName(packageLocalPath + '/' + versionStr + ".json");
-            if (!file.open(QIODevice::WriteOnly)) {
-                continue;
-            }
-
-            file.write(response.data);
-            file.flush();
-            file.close();
-        }
+        if (version.save())
+            ++fetched;
     }
 
-    reloadPackages();
-    return true;
+    return fetched;
 }
 
-void PackageManager::reloadPackages()
+QList<Package> PackageManager::search(const QString &query, const SearchOptions &options) const
 {
-    const QJsonObject registry = JSON::parse(m_packagesFile).toObject();
-    m_packagesCache = registry.value("packages").toObject();
-}
+    auto q = Package::with("versions");
 
-QList<QPair<Package, QList<PackageVersion>>> PackageManager::search(const QString &query, const SearchOptions &options) const
-{
-    QList<QPair<Package, QList<PackageVersion>>> results;
+    switch (options.match) {
+    case SearchOptions::ExactMatch:
+        q.where("name", query);
+        break;
 
-    // QSqlQuery sql = DB::run("SELECT * FROM packages LEFT JOIN versions ON (versions.package_id = packages.id) WHERE packages.name LIKE '%?%'", { query }, console);
-    //
+    case SearchOptions::RelativeMatch:
+        q.where("name", "LIKE", query + "%");
+        break;
 
-    QStringList keys = m_packagesCache.keys();
-    keys.sort();
-
-    for (const QString &packageName : std::as_const(keys)) {
-        if (options.match == SearchOptions::ExactMatch && packageName.compare(query, Qt::CaseInsensitive) != 0)
-            continue;
-
-        if (options.match == SearchOptions::RelativeMatch && !packageName.contains(query, Qt::CaseInsensitive))
-            continue;
-
-        if (options.match == SearchOptions::StrictMatch && packageName.compare(query, Qt::CaseSensitive) != 0)
-            continue;
-
-        auto match = get(packageName);
-        results.append(match);
+    case SearchOptions::PartialMatch:
+        q.where("name", "%" + query + "%");
+        break;
     }
 
-    return results;
+    return q.limit(100).get().value_or(QList<Package>());
 }
 
-QPair<Package, QList<PackageVersion> > PackageManager::get(const QString &packageName) const
+Package PackageManager::get(const QString &packageName) const
 {
     if (!packageName.contains('@'))
         return get(packageName, QString());
@@ -240,32 +206,14 @@ QPair<Package, QList<PackageVersion> > PackageManager::get(const QString &packag
     return get(name, version);
 }
 
-QPair<Package, QList<PackageVersion> > PackageManager::get(const QString &packageName, const QString &versionFilter) const
+Package PackageManager::get(const QString &packageName, const QString &versionFilter) const
 {
-    if (!m_packagesCache.contains(packageName))
-        return {};
+    auto query = Package::where("name", packageName);
 
-    const QJsonObject object = m_packagesCache.value(packageName).toObject();
+    if (versionFilter.isEmpty())
+        return query.first().value_or(Package());
 
-    Package package = JSON::make<Package>(object);
-    package.name = packageName;
-
-    QList<PackageVersion> versions;
-    {
-        const QString packageDir = m_packagesDir + '/' + packageName;
-
-        const QStringList versionStrings = object.value("versions").toVariant().toStringList();
-        for (const QString &versionStr : versionStrings) {
-            if (!versionFilter.isEmpty() && !versionMatch(versionStr, versionFilter)) {
-                continue;
-            }
-
-            const PackageVersion version = JSON::make<PackageVersion>(packageDir + '/' + versionStr + ".json");
-            versions.append(version);
-        }
-    }
-
-    return { package, versions };
+    return query.first().value_or(Package());
 }
 
 QStringList PackageManager::prepareInstall(const QStringList &packageNames) const
@@ -337,8 +285,8 @@ QStringList PackageManager::prepareInstall(const QStringList &packageNames) cons
         visitedRequests.insert(requestKey);
 
         // Fetch package metadata and matching versions
-        QPair<Package, QList<PackageVersion>> pkgData = get(req.name, req.versionFilter);
-        const QList<PackageVersion> &availableVersions = pkgData.second;
+        Package pkgData = get(req.name, req.versionFilter);
+        const QList<PackageVersion> availableVersions = pkgData.versions().related();
         if (availableVersions.isEmpty()) {
             continue; // Skip if no matching version found
         }
@@ -378,22 +326,22 @@ QStringList PackageManager::prepareInstall(const QStringList &packageNames) cons
         }
 
         // Process dependencies of this version
-        for (const PackageDependency &dep : targetVersion.dependencies) {
+        for (const PackageVersionDependency &dep : std::as_const(targetVersion).dependencies()) {
             // Resolve dependency version constraint (e.g., dep.name, dep.versionConstraint)
-            QString depNodeKeySearch = dep.name() + "@" + dep.version;
+            QString depNodeKeySearch = dep.name + "@" + dep.version;
 
             // Queue the dependency to be resolved and added to the graph
-            queue.enqueue({dep.name(), dep.version});
+            queue.enqueue({dep.name, dep.version});
 
             // Find the matching dependency version object to get its exact version string
-            QPair<Package, QList<PackageVersion>> depPkgData = get(dep.name(), dep.version);
+            QPair<Package, QList<PackageVersion>> depPkgData = get(dep.name, dep.version);
             if (!depPkgData.second.isEmpty()) {
                 QList<PackageVersion> depVersions = depPkgData.second;
                 std::sort(depVersions.begin(), depVersions.end(), [compareVersions](const PackageVersion &a, const PackageVersion &b) {
                     return compareVersions(a.version, b.version) < 0;
                 });
                 PackageVersion depTargetVersion = depVersions.last(); // Latest satisfying constraint
-                QString depNodeKey = dep.name() + "@" + depTargetVersion.version;
+                QString depNodeKey = dep.name + "@" + depTargetVersion.version;
 
                 if (!nodeVersions.contains(depNodeKey)) {
                     nodeVersions[depNodeKey] = depTargetVersion;
@@ -496,7 +444,7 @@ int PackageManager::install(const QString &packageName, const QString &version, 
 
 int PackageManager::install(const Package &package, const PackageVersion &version, const InstallOptions &options)
 {
-    const QString tempDir = m_packagesTemp + '/' + package.name + '/' + version.version;
+    const QString tempDir = m_packagesTemp + '/' + package.name() + '/' + version.version;
 
     PackageContext context = {
         .package = package,
@@ -510,15 +458,15 @@ int PackageManager::install(const Package &package, const PackageVersion &versio
         .lowBandwidth = options.lowBandwidth
     };
 
-    for (const PackageDependency &dep : version.dependencies) {
+    for (const PackageVersionDependency &dep : version.dependencies()) {
         int result = 0;
 
         if (dep.version.isEmpty()) {
-            result = PackageManager::install(dep.name(), options);
+            result = PackageManager::install(dep.name, options);
         } else {
-            auto match = get(dep.name(), dep.version);
+            auto match = get(dep.name, dep.version);
             if (match.second.isEmpty())
-                result = PackageManager::install(dep.name(), options);
+                result = PackageManager::install(dep.name, options);
             else
                 result = PackageManager::install(match.first, match.second.first(), options);
         }
@@ -527,25 +475,25 @@ int PackageManager::install(const Package &package, const PackageVersion &versio
     }
 
     PackageInstallStep install(this, command);
-    return PackageStep::runOne("Installing " + package.name + '@' + version.version, context, &install, console).exitCode();
+    return PackageStep::runOne("Installing " + package.name() + '@' + version.version, context, &install, console).exitCode();
 }
 
 QString PackageManager::packageInstallPrefix(const Package &package, const PackageVersion &version) const
 {
-    return m_packagesTarget + '/' + package.name + '/' + version.version;
+    return m_packagesTarget + '/' + package.name() + '/' + version.version;
 }
 
 QString PackageManager::packageOutputDir(const Package &package) const
 {
-    return m_packagesTarget + '/' + package.name + "/packages";
+    return m_packagesTarget + '/' + package.name() + "/packages";
 }
 
 QString PackageManager::getCMakeUserRegistryPath(const Package &package) const
 {
 #ifdef Q_OS_LINUX
-    return QDir::homePath() + "/.cmake/packages/" + package.cmakeName;
+    return QDir::homePath() + "/.cmake/packages/" + package.cmakeName();
 #else
-    return QStringLiteral("Software\\Kitware\\CMake\\Packages\\") + package.cmakeName;
+    return QStringLiteral("Software\\Kitware\\CMake\\Packages\\") + package.cmakeName();
 #endif
 }
 
@@ -726,7 +674,7 @@ bool PackageManager::versionMatch(const QString &version, const QString &filter)
             s.remove(0, 1);
         }
 
-        QStringList parts = s.split('.');
+        const QStringList parts = s.split('.');
         QVector<int> numericParts;
         numericParts.reserve(parts.size());
         for (const QString &part : parts) {

@@ -61,10 +61,10 @@ PackageDatabase::SearchResult<PackageDatabase::PackageItem> PackageDatabase::sea
 
         PackageVersion version = versionFromRecord(record); // or versionFromRecord(record)
 
-        if (lastPackage.id <= 0) {
+        if (lastPackage.m_id <= 0) {
             lastPackage = package;
             versions.append(version);
-        } else if (package.id == lastPackage.id) {
+        } else if (package.m_id == lastPackage.m_id) {
             versions.append(version);
         } else {
             results.data.append({ lastPackage, versions });
@@ -75,7 +75,7 @@ PackageDatabase::SearchResult<PackageDatabase::PackageItem> PackageDatabase::sea
     });
 
     // Flush the final remaining package group
-    if (options.withVersions && lastPackage.id > 0) {
+    if (options.withVersions && lastPackage.m_id > 0) {
         results.data.append({ lastPackage, versions });
     }
 
@@ -104,15 +104,15 @@ PackageDatabase::PackageItem PackageDatabase::savePackage(const PackageItem &ite
     DB::Transaction t;
 
     PackageItem newItem;
-    newItem.package.id = upsertPackage(item.package);
-    if (newItem.package.id <= 0) {
+    newItem.package.m_id = upsertPackage(item.package);
+    if (newItem.package.m_id <= 0) {
         return PackageItem();
     }
 
     for (const PackageVersion &inputVersion : item.versions) {
         PackageVersion version = inputVersion;
-        version.id = upsertVersion(newItem.package.id, inputVersion);
-        if (version.id <= 0) {
+        version.m_id = upsertVersion(newItem.package.m_id, inputVersion);
+        if (version.m_id <= 0) {
             return PackageItem();
         }
 
@@ -142,7 +142,7 @@ Package PackageDatabase::packageFromRecord(const QVariantHash &record)
 {
     Package p;
     // Handle table-qualified or standard column lookups depending on query structure
-    p.id = record.value("packages.id", record.value("id")).toInt();
+    p.m_id = record.value("packages.id", record.value("id")).toInt();
     p.name = record.value("packages.name", record.value("name")).toString();
     p.displayName = record.value("packages.display_name", record.value("display_name")).toString();
     p.cmakeName = record.value("packages.cmake_name", record.value("cmake_name")).toString();
@@ -153,7 +153,7 @@ Package PackageDatabase::packageFromRecord(const QVariantHash &record)
 PackageVersion PackageDatabase::versionFromRecord(const QVariantHash &record)
 {
     PackageVersion v;
-    v.id = record.value("versions.id", record.value("id")).toInt();
+    v.m_id = record.value("versions.id", record.value("id")).toInt();
     v.version = record.value("versions.version", record.value("version")).toString();
     //v.manifestJson = record.value("versions.manifest_json", record.value("manifest_json")).toString();
 
@@ -191,8 +191,8 @@ int PackageDatabase::upsertPackage(const Package &package)
     int id = -1;
     QSqlError error;
 
-    if (package.id > 0) {
-        id = package.id;
+    if (package.m_id > 0) {
+        id = package.m_id;
         error = DB::update("packages", data, "id = " + QString::number(id));
     } else {
         error = DB::insert("packages", data, &id);
