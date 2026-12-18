@@ -52,6 +52,18 @@ public:
     }
 
     template<typename T, typename UnaryOp>
+    static QList<T> transform(const QJsonValue &root, UnaryOp &&callback)
+    {
+        if (root.isObject())
+            return transform(root.toObject(), callback);
+
+        if (root.isArray())
+            return transform(root.toArray(), callback);
+
+        return QList<T>();
+    }
+
+    template<typename T, typename UnaryOp>
     static QList<T> transform(const QJsonObject &root, UnaryOp &&callback)
     {
         QList<T> list;
@@ -64,6 +76,20 @@ public:
 
             // Pass a standard QPair (or std::pair) to the callback
             list.append(callback(qMakePair(k, v)));
+        }
+
+        return list;
+    }
+
+    template<typename T, typename UnaryOp>
+    static QList<T> transform(const QJsonArray &data, UnaryOp &&callback)
+    {
+        QList<T> list;
+        list.reserve(data.size());
+
+        for (auto &&item : data) {
+            // Pass a standard QPair (or std::pair) to the callback
+            list.append(callback(item));
         }
 
         return list;
@@ -86,20 +112,6 @@ public:
         }
 
         return hash;
-    }
-
-    template<typename T, typename UnaryOp>
-    static QList<T> transform(const QJsonArray &data, UnaryOp &&callback)
-    {
-        QList<T> list;
-        list.reserve(data.size());
-
-        for (auto &&item : data) {
-            // Pass a standard QPair (or std::pair) to the callback
-            list.append(callback(item));
-        }
-
-        return list;
     }
 
     static QJsonValue parse(const QString &fileName, JSONError *error = nullptr);

@@ -11,11 +11,8 @@ void UpdateCommand::init(QCommandLineParser &parser)
 
 int UpdateCommand::run(QCommandLineParser &parser)
 {
-    if (!manager.fetchIndex())
+    if (!manager.updatePackages())
         return 1;
-
-    if (!manager.fetchMetas())
-        return 2;
 
     return 0;
 }

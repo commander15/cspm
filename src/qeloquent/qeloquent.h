@@ -15,7 +15,7 @@ public:
         // Open database
         Connection con = Connection::addConnection("pm_db", "sqlite", dbFileName);
         if (!con.open())
-            return failWith(Error::fromSqlError(con.lastError()));
+            return failWith(QEloquent::Error::fromSqlError(con.lastError()));
 
         // Migrate
         const Result<int> migratorInit = Migrator::init(con.name());

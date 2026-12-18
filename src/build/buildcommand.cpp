@@ -51,9 +51,9 @@ int BuildCommand::buildOne(const QString &metaFile, const QString &versionFile, 
     Package package = JSON::make<Package>(metaFile);
     PackageVersion version = JSON::make<PackageVersion>(versionFile);
 
-    console.out << "Building " << package.name;
-    if (!version.version.isEmpty())
-        console.out << '@' << version.version;
+    console.out << "Building " << package.name();
+    if (!version.version.str.isEmpty())
+        console.out << '@' << version.version.str;
     console.out << "..." << Qt::endl;
 
     PackageBuild *build = m_builder.build(package, version, options.outputDir, { .dev = options.dev, .cache = options.cache });
@@ -99,9 +99,9 @@ int BuildCommand::buildAll(const QString &indexFile, const QString &packagesDir,
         const Package package = JSON::make<Package>(jsonFile("meta", name));
         const PackageVersion version = JSON::make<PackageVersion>(jsonFile(versionString, name));
 
-        console.out << "Building " << package.name;
-        if (!version.version.isEmpty())
-            console.out << '@' << version.version;
+        console.out << "Building " << package.name();
+        if (!version.version.str.isEmpty())
+            console.out << '@' << version.version.str;
         console.out << "..." << Qt::endl;
 
         PackageBuild *build = m_builder.build(package, version, options.outputDir, { .dev = options.dev, .cache = options.cache });

@@ -58,9 +58,20 @@ class PackageBinary : public PackageArtifact
     Q_GADGET
 
 public:
-    QString system() const;
-    QString arch() const;
-    QString toolchain() const;
+    QString system() const { return data.value("system").toString(); }
+
+    QString arch() const
+    {
+        const QString a = data.value("arch").toString();
+
+        // To comply with QSysInfo
+        if (a == "amd64")
+            return "x86_64";
+
+        return a;
+    }
+
+    QString toolchain() const { return data.value("toolchain").toString(); }
 };
 
 class PackageBuildData
@@ -74,7 +85,7 @@ public:
     QVariantHash variables;
     QStringList arguments;
     QVariantHash environment;
-    QList<PackageVersionDependency> dependencies;
+    QList<PackageDependency> dependencies;
 
     Q_INVOKABLE void fill(const QJsonObject &data);
 
@@ -85,6 +96,14 @@ class PackageContext {
 public:
     Package package;
     PackageVersion version;
+
+    PackageSource source() const;
+    PackageBinary binary() const;
+    QList<PackageBinary> binaries() const;
+    QList<PackageArtifact> artifacts() const;
+
+    PackageBuildData build() const { return buildData(dev ? "dev" : "runtime", "dev"); }
+    PackageBuildData buildData(const QString &name, const QString &fallback) const;
 
     QHash<QString, QString> environment;
 
@@ -97,7 +116,6 @@ public:
     bool cache = true;
     bool lowBandwidth = false;
 };
-
 
 class PackageResult
 {

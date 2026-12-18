@@ -42,7 +42,7 @@ int main(int argc, char *argv[])
     app.setApplicationName("cspm");
     app.setApplicationVersion(CSPM_VERSION);
 
-    const QEloquent::Result<QEloquent::Connection> connection = QEloquentBridge::init(PackageManager::rootDir() + "/database.db");
+    const QEloquent::Result<QEloquent::Connection> connection = QEloquentBridge::init(PackageManager::rootPath() + "/database.db");
     if (!connection) {
         return 1;
     }

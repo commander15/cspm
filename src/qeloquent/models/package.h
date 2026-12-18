@@ -3,6 +3,14 @@
 
 #include "model.h"
 
+struct Version {
+    int major = 0;
+    int minor = 0;
+    int patch = 0;
+    int build = 0;
+    QString str;
+};
+
 class Package : public Model, public ModelHelpers<Package>
 {
     Q_GADGET
@@ -27,7 +35,10 @@ public:
     QString description() const { return m_description; }
     void setDescription(const QString &desc) { m_description = desc; }
 
-    Relation<class PackageVersion> versions() const
+    Q_INVOKABLE Relation<class PackageDependency> dependencies() const
+    { return hasMany<PackageDependency>(); }
+
+    Q_INVOKABLE Relation<class PackageVersion> versions() const
     { return hasMany<PackageVersion>(); }
 
 private:
@@ -40,34 +51,57 @@ private:
 class PackageVersion : public Model, public ModelHelpers<PackageVersion>
 {
     Q_GADGET
-    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(int versionMajor READ getVersionMajor WRITE setVersionMajor FINAL)
+    Q_PROPERTY(int versionMinor READ getVersionMinor WRITE setVersionMinor FINAL)
+    Q_PROPERTY(int versionPatch READ getVersionPatch WRITE setVersionPatch FINAL)
+    Q_PROPERTY(int versionBuild READ getVersionBuild WRITE setVersionBuild FINAL)
+    Q_PROPERTY(QString versionStr READ getVersionString WRITE setVersionString FINAL)
     Q_PROPERTY(QString manifestJson READ getManifestJson WRITE setManifestJson FINAL)
-    Q_PROPERTY(QEloquent::Timestamp installedAt MEMBER installedAt)
+    Q_PROPERTY(Timestamp installedAt MEMBER installedAt)
     Q_CLASSINFO("orm:dynamic", "package_id")
     Q_CLASSINFO("orm:createdAtField", "registered_at")
 
 public:
     PackageVersion() : Model(this) {}
 
-    QString version;
+    Version version;
+
     QJsonObject manifest;
     Timestamp installedAt;
 
-    Relation<class PackageVersionDependency> dependencies() const
-    { return hasMany<PackageVersionDependency>(); }
+    Q_INVOKABLE Relation<class PackageDependency> dependencies() const
+    { return hasMany<PackageDependency>(); }
 
 private:
+    int getVersionMajor() const { return getVersionPart(0); }
+    void setVersionMajor(int value) { setVersionPart(0, value); }
+
+    int getVersionMinor() const { return getVersionPart(1); }
+    void setVersionMinor(int value) { setVersionPart(1, value); }
+
+    int getVersionPatch() const { return getVersionPart(2); }
+    void setVersionPatch(int value) { setVersionPart(2, value); }
+
+    int getVersionBuild() const { return getVersionPart(3); }
+    void setVersionBuild(int value) { setVersionPart(3, value); }
+
+    int getVersionPart(int index) const;
+    void setVersionPart(int index, int value);
+
+    QString getVersionString() const;
+    void setVersionString(const QString &str);
+
     QString getManifestJson() const;
     void setManifestJson(const QString &json);
 };
 
-class PackageVersionDependency : public Model, public ModelHelpers<PackageVersionDependency>
+class PackageDependency : public Model, public ModelHelpers<PackageDependency>
 {
     Q_GADGET
     Q_PROPERTY(QString name READ getNameJson WRITE setNameJson FINAL)
     Q_PROPERTY(QString version MEMBER version FINAL)
     Q_PROPERTY(QString type READ getTypeString WRITE setTypeString FINAL)
-    Q_CLASSINFO("orm:dynamic", "version_id")
+    Q_CLASSINFO("orm:dynamic", "package_id, version_id")
     Q_CLASSINFO("orm:nameField", "name_json")
     Q_CLASSINFO("orm:createdAtField", "registered_at")
 
@@ -97,13 +131,18 @@ public:
         QString macName() const { return m_names["mac"]; }
 
         operator QString() const { return name(); }
+        Name &operator=(const QMap<QString, QString> &o)
+        {
+            m_names = o;
+            return *this;
+        }
 
     private:
         QMap<QString, QString> m_names;
-        friend PackageVersionDependency;
+        friend PackageDependency;
     };
 
-    PackageVersionDependency() : Model(this) {}
+    PackageDependency() : Model(this) {}
 
     Name name;
     QString version;

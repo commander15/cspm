@@ -21,7 +21,7 @@ PackageResult PackageInstallStep::run(const PackageContext &context)
     if (context.dev)
         return buildAndInstall(context);
 
-    const PackageBinary binary = context.version.binary();
+    const PackageBinary binary = context.binary();
     if (!binary.name.isEmpty())
         return decompressAndInstall(context, binary);
 

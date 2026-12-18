@@ -3,6 +3,6 @@
         <file>db/migrations/00_initial_migration.sql</file>
         <file>pm/json/schemas/package_meta.json</file>
         <file>pm/json/schemas/package_version.json</file>
-        <file>pm/json/schemas/registry_index.json</file>
+        <file>pm/json/schemas/registry_index_v2.json</file>
     </qresource>
 </RCC>

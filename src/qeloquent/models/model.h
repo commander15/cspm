@@ -7,29 +7,23 @@
 
 #include <QDateTime>
 
-class Model : public QEloquent::Model
+class Model : public QEloquent::SmartModel
 {
     Q_GADGET
-    Q_PROPERTY(int id READ id WRITE setId FINAL)
-    Q_PROPERTY(QEloquent::Timestamp createdAt MEMBER createdAt FINAL)
-    Q_PROPERTY(QEloquent::Timestamp updatedAt MEMBER updatedAt FINAL)
 
 public:
-    int id() const { return m_id; }
-    void setId(int id) { m_id = id; }
-
-    QEloquent::Timestamp createdAt;
-    QEloquent::Timestamp updatedAt;
+    int id() const { return QEloquent::SmartModel::id<int>(); }
 
 protected:
-    template<typename T> Model(T *self) : QEloquent::Model(self) {}
-
-    int m_id = 0;
+    template<typename T> Model(T *self) : QEloquent::SmartModel(self, IntegerID) {}
 };
 
+using QEloquent::ID;
+using QEloquent::Timestamp;
+using QEloquent::Data;
 using QEloquent::ModelHelpers;
 using QEloquent::Relation;
-using QEloquent::Data;
-using QEloquent::Timestamp;
+using QEloquent::Collection;
+using QEloquent::QueryBuilder;
 
 #endif // MODEL_H

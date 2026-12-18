@@ -40,7 +40,7 @@ PackageResult PackageFetchStep::run(const PackageContext &context)
     };
 
     if (m_step.startsWith("source")) {
-        const PackageSource source = context.version.source();
+        const PackageSource source = context.source();
 
         if (source.type == "git") {
             return clone(source.repository(), source.tag(), GitTag, context.sourceDir, context.lowBandwidth);
@@ -57,7 +57,7 @@ PackageResult PackageFetchStep::run(const PackageContext &context)
     }
 
     if (m_step.startsWith("binar")) {
-        PackageBinary binary = context.version.binary();
+        PackageBinary binary = context.binary();
         QString fileName; // Will be populated by download() on success
 
         PackageResult result = download(binary, fileName);

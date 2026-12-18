@@ -22,7 +22,6 @@ qt_add_executable(cspm main.cpp
     core/error_codes.h
     resources.qrc
     utils/db.h utils/db.cpp
-    pm/packagedatabase.h pm/packagedatabase.cpp
     qeloquent/qeloquent.h qeloquent/migrations.cpp
     qeloquent/models/model.h
     qeloquent/models/package.h qeloquent/models/package.cpp

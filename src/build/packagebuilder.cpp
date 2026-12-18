@@ -1,5 +1,4 @@
 #include "packagebuilder.h"
-
 #include "steps/packagecmakestep.h"
 
 #include <pm/steps/packagefetchstep.h>

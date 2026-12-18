@@ -12,6 +12,8 @@ public:
     void init(QCommandLineParser &parser);
     int run(QCommandLineParser &parser);
 
+    int installPackages(const QList<QPair<QString, QString> > &packageNames, const PackageManager::InstallOptions &options);
+
 private:
     PackageManager manager;
 };

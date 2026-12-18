@@ -6,31 +6,6 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
-Relation<PackageVersion> Package::versions() const
-{
-    return hasMany<PackageVersion>();
-}
-
-void Package::fillJson(const QJsonObject &data)
-{
-    if (cmakeName.isEmpty())
-        cmakeName = data.value("display_name").toString();
-
-    if (cmakeName.isEmpty())
-        cmakeName = data.value("name").toString();
-}
-
-void PackageDependency::fill(const QJsonObject &data)
-{
-    const QJsonValue name = data.value("name");
-    if (name.isString())
-        names = { { "default", name.toString() } };
-    else
-        names = JSON::transformHash<QString, QString>(name.toObject(), [] (const QPair<QString, QJsonValue> &value) {
-            return QPair<QString, QString>({ value.first, value.second.toString() });
-        });
-}
-
 QString PackageArtifact::url() const
 {
     return data.value("url").toString();
@@ -83,27 +58,6 @@ void PackageArtifact::fill(const QJsonObject &data)
     this->data.remove("type");
 }
 
-QString PackageBinary::system() const
-{
-    return data.value("system").toString();
-}
-
-QString PackageBinary::arch() const
-{
-    const QString a = data.value("arch").toString();
-
-    // To comply with QSysInfo
-    if (a == "amd64")
-        return "x86_64";
-
-    return a;
-}
-
-QString PackageBinary::toolchain() const
-{
-    return data.value("toolchain").toString();
-}
-
 void PackageBuildData::fill(const QJsonObject &data)
 {
     auto list = [&data] (const QString &key) {
@@ -122,7 +76,9 @@ void PackageBuildData::fill(const QJsonObject &data)
     this->dependencies = JSON::transform<PackageDependency>(data.value("dependencies").toArray(), [](const QJsonValue &item) {
         return JSON::make<PackageDependency>(item.toObject());
     });
-}PackageBuildData PackageBuildData::merge(const PackageBuildData &base, const PackageBuildData &other)
+}
+
+PackageBuildData PackageBuildData::merge(const PackageBuildData &base, const PackageBuildData &other)
 {
     PackageBuildData merged;
 
@@ -165,7 +121,7 @@ void PackageBuildData::fill(const QJsonObject &data)
         // Optional: avoid duplicate dependency names if needed
         bool exists = false;
         for (int i = 0; i < merged.dependencies.size(); ++i) {
-            if (merged.dependencies[i].name() == dep.name()) {
+            if (merged.dependencies[i].name.defaultName() == dep.name.defaultName()) {
                 merged.dependencies[i] = dep; // override
                 exists = true;
                 break;
@@ -179,8 +135,9 @@ void PackageBuildData::fill(const QJsonObject &data)
     return merged;
 }
 
-PackageSource PackageVersion::source() const
+PackageSource PackageContext::source() const
 {
+    const auto artifacts = this->artifacts();
     auto it = std::find_if(artifacts.begin(), artifacts.end(), [](const PackageArtifact &artifact) {
         return artifact.name == "source" || artifact.type == "git";
     });
@@ -188,9 +145,9 @@ PackageSource PackageVersion::source() const
     return (it == artifacts.end() ? PackageSource() : it->toSource());
 }
 
-PackageBinary PackageVersion::binary() const
+PackageBinary PackageContext::binary() const
 {
-    for (const PackageArtifact &artifact : artifacts) {
+    for (const PackageArtifact &artifact : artifacts()) {
         if (artifact.type != "binary")
             continue;
 
@@ -213,39 +170,37 @@ PackageBinary PackageVersion::binary() const
     return PackageBinary();
 }
 
-QList<PackageBinary> PackageVersion::binaries() const
+QList<PackageBinary> PackageContext::binaries() const
 {
     QList<PackageBinary> binaries;
-    for (const PackageArtifact &artifact : artifacts)
+    for (const PackageArtifact &artifact : artifacts())
         if (artifact.type == "binary")
             binaries.append(artifact.toBinary());
     return binaries;
 }
 
-void PackageVersion::fill(const QJsonObject &data)
+QList<PackageArtifact> PackageContext::artifacts() const
 {
-    this->dependencies = JSON::transform<PackageDependency>(data.value("dependencies").toObject(), [](const QPair<QString, QJsonValue> &value) {
-        auto dep = JSON::make<PackageDependency>(value.second.toObject());
-        dep.names.insert("default", value.first);
-        return dep;
+    const QJsonObject manifest = version.manifest;
+    return JSON::transform<PackageArtifact>(manifest["artifacts"].toObject(), [](const QPair<QString, QJsonValue> &item) {
+        PackageArtifact a = JSON::make<PackageArtifact>(item.second.toObject());
+        a.name = item.first;
+        return a;
+    });
+}
+
+PackageBuildData PackageContext::buildData(const QString &name, const QString &fallback) const
+{
+    const QJsonObject buildObject = version.manifest.value("build").toObject();
+
+    const PackageBuildData base = JSON::make<PackageBuildData>(buildObject);
+    if (!buildObject.contains(name))
+        return base;
+
+    auto buildProfiles = JSON::transformHash<QString, PackageBuildData>(buildObject, [](const QPair<QString, QJsonValue> &item) {
+        return QPair<QString, PackageBuildData>({ item.first, JSON::make<PackageBuildData>(item.second.toObject()) });
     });
 
-    const QJsonObject buildObject = data.value("build").toObject();
-    if (buildObject.contains("runtime") || buildObject.contains("dev")) {
-        const PackageBuildData base = JSON::make<PackageBuildData>(buildObject);
-        auto buildProfiles = JSON::transformHash<QString, PackageBuildData>(buildObject, [](const QPair<QString, QJsonValue> &item) {
-            return QPair<QString, PackageBuildData>({ item.first, JSON::make<PackageBuildData>(item.second.toObject()) });
-        });
-        this->build.runtime = PackageBuildData::merge(base, buildProfiles.value("runtime", buildProfiles.value("dev")));
-        this->build.dev = PackageBuildData::merge(base, buildProfiles.value("dev", buildProfiles.value("runtime")));
-    } else {
-        this->build.runtime = JSON::make<PackageBuildData>(buildObject);
-        this->build.dev = this->build.runtime; // Safe fallback
-    }
-
-    this->artifacts = JSON::transform<PackageArtifact>(data.value("artifacts").toObject(), [](const QPair<QString, QJsonValue> &value) {
-        auto artifact = JSON::make<PackageArtifact>(value.second.toObject());
-        artifact.name = value.first;
-        return artifact;
-    });
+    const PackageBuildData target = PackageBuildData::merge(base, buildProfiles.value(name, buildProfiles.value(fallback)));
+    return target;
 }

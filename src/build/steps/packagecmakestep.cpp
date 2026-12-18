@@ -27,19 +27,24 @@ PackageResult PackageCMakeStep::run(const PackageContext &context)
     if (m_step == "custom")
         return build(targets, context);
 
-    auto targets = (context.dev ? context.version.build.dev : context.version.build.runtime).targets;
+    auto build = [this, &context](const QString &key, const QStringList &defaultValue = QStringList()) {
+        auto targets = context.build().targets;
+        if (targets.contains(key) || !defaultValue.isEmpty())
+            return this->build(targets.value(key, defaultValue), context);
+        return PackageResult::make(0);
+    };
 
     if (m_step == "build")
-        return build(targets.value("build", { "all" }), context);
+        return build("build", { "all" });
 
-    if (m_step == "test" && targets.contains("test"))
-        return build(targets.value("test"), context);
+    if (m_step == "test")
+        return build("test");
 
     if (m_step == "install")
-        return build(targets.value("install", { "install" }), context);
+        return build("install");
 
-    if (m_step == "package" && targets.contains("package"))
-        return build(targets.value("package"), context);
+    if (m_step == "package")
+        return build("package");
 
     return PackageResult::make(0);
 }
@@ -49,7 +54,7 @@ PackageResult PackageCMakeStep::configure(const PackageContext &context)
     QStringList args;
     args << "-S" << context.sourceDir << "-B" << context.buildDir;
 
-    auto build = (context.dev ? context.version.build.dev : context.version.build.runtime);
+    auto build = context.build();
 
     // 1. Append generator if specified
     if (!build.generator.isEmpty()) {
@@ -132,7 +137,7 @@ PackageCMakeStep *PackageCMakeStep::make(const QString &name, const QStringList 
 
 QProcessEnvironment PackageCMakeStep::environment(const PackageContext &context)
 {
-    auto build = (context.dev ? context.version.build.dev : context.version.build.runtime);
+    auto build = context.build();
 
     // Set up environment (start with system env)
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();

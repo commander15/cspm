@@ -1,9 +1,9 @@
 set(json_version 3.12.0)
 set(json_schema_validator_version 2.4.1)
-set(qeloquent_version 2.1.0)
+set(qeloquent_version 2.2.1)
 
 # Global vars
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "Force static lib build" FORCE)
+set(BUILD_SHARED_LIBS OFF)
 set(BUILD_TESTING     OFF)
 
 # json vars
