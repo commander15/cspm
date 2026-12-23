@@ -6,6 +6,55 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
+Relation<PackageVersion> Package::versions() const
+{
+    return hasMany<PackageVersion>();
+}
+
+void Package::fillJson(const QJsonObject &data)
+{
+    if (cmakeName.isEmpty())
+        cmakeName = data.value("display_name").toString();
+
+    if (cmakeName.isEmpty())
+        cmakeName = data.value("name").toString();
+
+    fill(data);
+}
+
+void PackageDependency::fill(const QJsonObject &data)
+{
+    Model::fill(data);
+
+    const QJsonValue name = data.value("name");
+    if (name.isString())
+        names = { { "default", name.toString() } };
+    else
+        names = JSON::transformHash<QString, QString>(name.toObject(), [] (const QPair<QString, QJsonValue> &value) {
+            return QPair<QString, QString>({ value.first, value.second.toString() });
+        });
+}
+
+QString PackageDependency::nameJson() const
+{
+    QJsonObject object;
+    for (const auto &pair : names.asKeyValueRange())
+        object.insert(pair.first, pair.second);
+    return JSON::stringify(object, true);
+}
+
+void PackageDependency::setNameJson(const QString &json)
+{
+    names.clear();
+
+    if (json.isEmpty())
+        return;
+
+    const QJsonObject object = JSON::parse(json.toUtf8()).toObject();
+    for (const auto &pair : object.asKeyValueRange())
+        names.insert(pair.first.toString(), pair.second.toString());
+}
+
 QString PackageArtifact::url() const
 {
     return data.value("url").toString();

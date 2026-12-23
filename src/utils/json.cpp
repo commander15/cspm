@@ -59,6 +59,11 @@ QJsonValue JSON::parse(const QByteArray &json, JSONError *error)
     return QJsonValue();
 }
 
+QString JSON::stringify(const QJsonValue &value, bool compact)
+{
+    return QString::fromUtf8(value.toJson(compact ? QJsonDocument::Compact : QJsonDocument::Indented));
+}
+
 void JSON::fill(void *object, const QMetaObject &metaObject, const QJsonObject &data, JSONError *error)
 {
     // First we detect if we will work on a QObject

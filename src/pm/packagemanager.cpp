@@ -76,7 +76,23 @@ bool PackageManager::updatePackages()
     if (index.isEmpty())
         return false;
 
-    QStringList updatables;
+    auto p = Package::find(1);
+    if (p) {
+        console.out << p->toYaml() << Qt::endl;
+    }
+
+    QString message;
+    if (!JSON::validate((":/pm/json/schemas/registry_index.json"), response.data, &message)) {
+        console.err << message << Qt::endl;
+        return false;
+    }
+
+    JSONError error;
+    QJsonObject index = JSON::parse(response.data, &error).toObject();
+    if (error.isValid()) {
+        console.err << error.errorString() << Qt::endl;
+        return false;
+    }
 
     const QJsonObject packages = index.value("packages").toObject();
     QStringList packageNames = packages.keys();

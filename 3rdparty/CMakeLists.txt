@@ -20,17 +20,33 @@ set(QELOQUENT_BUILD_EXAMPLES OFF)
 set(QELOQUENT_BUILD_TESTS OFF)
 
 function(fetch_dependency dir sub_dir version repo tag)
+    message(STATUS "Downloading ${dir} ${sub_dir}...")
     set(archive ${CMAKE_BINARY_DIR}/tmp/${dir}_${tag}.zip)
 
+    if (ARGN)
+        set(url ${ARGN})
+        set(manual TRUE)
+        set(archive ${CMAKE_BINARY_DIR}/tmp/${dir}_${tag}_override.zip)
+    else()
+        set(url ${repo}/archive/refs/tags/${tag}.zip)
+        set(manual FALSE)
+    endif()
+
     if (NOT EXISTS ${archive})
-        file(DOWNLOAD ${repo}/archive/refs/tags/${tag}.zip ${archive} SHOW_PROGRESS)
+        file(DOWNLOAD ${url} ${archive} SHOW_PROGRESS)
     endif()
 
     if (NOT EXISTS ${dir})
         file(ARCHIVE_EXTRACT INPUT ${archive} DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/${dir})
     endif()
 
-    add_subdirectory(${dir}/${sub_dir}-${version})
+    cmake_path(GET url STEM LAST_ONLY dir_suffix)
+
+    if (manual)
+        add_subdirectory(${dir}/${sub_dir}-${dir_suffix})
+    else()
+        add_subdirectory(${dir}/${sub_dir}-${version})
+    endif()
 endfunction()
 
 fetch_dependency(
@@ -46,4 +62,5 @@ fetch_dependency(
 fetch_dependency(
     commander15 QEloquent ${qeloquent_version}
     https://github.com/commander15/QEloquent v${qeloquent_version}
+    https://github.com/commander15/QEloquent/archive/refs/heads/feat-refine.zip
 )

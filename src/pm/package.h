@@ -7,6 +7,51 @@
 #include <QObject>
 #include <QVariantHash>
 
+class Package : public Model, public ModelHelpers<Package>
+{
+    Q_GADGET
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString displayName MEMBER displayName USER true FINAL)
+    Q_PROPERTY(QString cmakeName MEMBER cmakeName FINAL)
+    Q_PROPERTY(QString description MEMBER description FINAL)
+
+public:
+    Package() : Model(this) {}
+
+    QString name;
+    QString displayName;
+    QString cmakeName;
+    QString description;
+
+    Q_INVOKABLE Relation<class PackageVersion> versions() const;
+
+    Q_INVOKABLE void fillJson(const QJsonObject &data);
+};
+
+class PackageDependency : public Model, public ModelHelpers<PackageDependency>
+{
+    Q_GADGET
+    Q_PROPERTY(QString nameJson READ nameJson WRITE setNameJson FINAL)
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_PROPERTY(QString type MEMBER type FINAL)
+    Q_CLASSINFO("fillable", "nameJson, version, type, versionId")
+
+public:
+    PackageDependency() : Model(this) {}
+
+    QString name() const { return names.value("default"); }
+
+    QHash<QString, QString> names;
+    QString version;
+    QString type;
+
+    Q_INVOKABLE void fill(const QJsonObject &data);
+
+private:
+    QString nameJson() const;
+    void setNameJson(const QString &json);
+};
+
 class PackageArtifact
 {
     Q_GADGET
@@ -90,6 +135,27 @@ public:
     Q_INVOKABLE void fill(const QJsonObject &data);
 
     static PackageBuildData merge(const PackageBuildData &base, const PackageBuildData &other);
+};
+
+class PackageVersion : public Model, public ModelHelpers<PackageVersion>
+{
+    Q_GADGET
+    Q_PROPERTY(QString version MEMBER version FINAL)
+    Q_CLASSINFO("fillable", "version, manifestJson, packageId")
+
+public:
+    PackageVersion() : Model(this) {}
+
+    QString version;
+    QList<PackageDependency> dependencies;
+    struct { PackageBuildData runtime; PackageBuildData dev; } build;
+    QList<PackageArtifact> artifacts;
+
+    PackageSource source() const;
+    PackageBinary binary() const;
+    QList<PackageBinary> binaries() const;
+
+    Q_INVOKABLE void fill(const QJsonObject &data);
 };
 
 class PackageContext {

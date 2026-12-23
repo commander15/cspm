@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS packages (
     name TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
     cmake_name TEXT,
-    description TEXT
+    description TEXT,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS package_versions (
@@ -19,6 +21,8 @@ CREATE TABLE IF NOT EXISTS package_versions (
     package_id INTEGER NOT NULL,
     version TEXT NOT NULL,
     manifest_json TEXT NOT NULL, -- Cache the raw JSON manifest for quick execution
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
     installed_at TIMESTAMP,
     FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE CASCADE,
     UNIQUE(package_id, version)
@@ -26,9 +30,14 @@ CREATE TABLE IF NOT EXISTS package_versions (
 
 CREATE TABLE IF NOT EXISTS package_dependencies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    dep_names TEXT NOT NULL,
-    dep_version TEXT,
-    dep_type TEXT NOT NULL
+    version_id INTEGER NOT NULL,
+    name_json TEXT NOT NULL,
+    version TEXT,
+    type TEXT NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    FOREIGN KEY (version_id) REFERENCES package_versions(id) ON DELETE CASCADE,
+    UNIQUE(version_id, name_json)
 );
 
 -- Full-Text Search virtual table for instant package discovery
