@@ -1,12 +1,15 @@
+#ifndef V1_MIGRATIONS_H
+#define V1_MIGRATIONS_H
+
 #include <QEloquent/migration.h>
 #include <QEloquent/queryrunner.h>
 
 #include <QSqlQuery>
 
-using namespace QEloquent;
-
-void _v_1_0_0_migrations()
+inline void _v_1_0_0_migrations()
 {
+    using namespace QEloquent;
+
     Migration::createTable("packages", [](TableBlueprint &table) {
         table.id();
         table.string("name");
@@ -48,15 +51,8 @@ void _v_1_0_0_migrations()
         if (!result)
             throw new SchemaException(stmt, result.error());
     }, [] {
-        Schema::dropIfExists("packages_fts");
-    });
+                          Schema::dropIfExists("packages_fts");
+                      });
 }
 
-void registerMigrations()
-{
-    Migration::enableAutoRegistration();
-
-    _v_1_0_0_migrations();
-
-    Migration::disableAutoRegistration();
-}
+#endif // V1_MIGRATIONS_H

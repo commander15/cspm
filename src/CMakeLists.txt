@@ -2,11 +2,11 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 qt_add_executable(cspm main.cpp
     core/command.h core/command_p.h core/command.cpp
-    pm/package.cpp pm/package.h
     pm/steps/packagestep.h pm/steps/packagestep.cpp
     pm/steps/packagefetchstep.h pm/steps/packagefetchstep.cpp
     build/buildcommand.cpp build/buildcommand.h
     build/packagebuilder.h build/packagebuilder.cpp
+    build/packagecontext.h build/packagecontext.cpp
     build/steps/packagecmakestep.h build/steps/packagecmakestep.cpp
     utils/json.cpp utils/json.h
     utils/locator.h utils/locator.cpp
@@ -22,9 +22,13 @@ qt_add_executable(cspm main.cpp
     core/error_codes.h
     resources.qrc
     utils/db.h utils/db.cpp
-    qeloquent/qeloquent.h qeloquent/migrations.cpp
+    qeloquent/qeloquent.h
     qeloquent/models/model.h
     qeloquent/models/package.h qeloquent/models/package.cpp
+    qeloquent/migrations/v1_migrations.h
+    qeloquent/qeloquent.cpp
+    pm/packageartifact.h pm/packageartifact.cpp
+    pm/packagebuild.h pm/packagebuild.cpp
 )
 
 target_compile_definitions(cspm PRIVATE

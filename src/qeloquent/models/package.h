@@ -11,18 +11,19 @@ struct Version {
     QString str;
 };
 
-class Package : public Model, public ModelHelpers<Package>
+class Package : public Model
 {
     Q_GADGET
     Q_PROPERTY(QString name READ name WRITE setName FINAL)
     Q_PROPERTY(QString displayName READ displayName WRITE setDisplayName FINAL)
     Q_PROPERTY(QString cmakeName READ cmakeName WRITE setCmakeName FINAL)
     Q_PROPERTY(QString description READ description WRITE setDescription FINAL)
+
     Q_CLASSINFO("orm:createdAtField", "registered_at")
 
-public:
-    Package() : Model(this) {}
+    QELOQUENT_MODEL(Package)
 
+public:
     QString name() const { return m_name; }
     void setName(const QString &name) { m_name = name; }
 
@@ -48,7 +49,7 @@ private:
     QString m_description;
 };
 
-class PackageVersion : public Model, public ModelHelpers<PackageVersion>
+class PackageVersion : public Model
 {
     Q_GADGET
     Q_PROPERTY(int versionMajor READ getVersionMajor WRITE setVersionMajor FINAL)
@@ -58,12 +59,13 @@ class PackageVersion : public Model, public ModelHelpers<PackageVersion>
     Q_PROPERTY(QString versionStr READ getVersionString WRITE setVersionString FINAL)
     Q_PROPERTY(QString manifestJson READ getManifestJson WRITE setManifestJson FINAL)
     Q_PROPERTY(Timestamp installedAt MEMBER installedAt)
+
     Q_CLASSINFO("orm:dynamic", "package_id")
     Q_CLASSINFO("orm:createdAtField", "registered_at")
 
-public:
-    PackageVersion() : Model(this) {}
+    QELOQUENT_MODEL(PackageVersion)
 
+public:
     Version version;
 
     QJsonObject manifest;
@@ -95,15 +97,18 @@ private:
     void setManifestJson(const QString &json);
 };
 
-class PackageDependency : public Model, public ModelHelpers<PackageDependency>
+class PackageDependency : public Model
 {
     Q_GADGET
     Q_PROPERTY(QString name READ getNameJson WRITE setNameJson FINAL)
     Q_PROPERTY(QString version MEMBER version FINAL)
     Q_PROPERTY(QString type READ getTypeString WRITE setTypeString FINAL)
+
     Q_CLASSINFO("orm:dynamic", "package_id, version_id")
     Q_CLASSINFO("orm:nameField", "name_json")
     Q_CLASSINFO("orm:createdAtField", "registered_at")
+
+    QELOQUENT_MODEL(PackageDependency)
 
 public:
     enum DependencyType {
@@ -141,8 +146,6 @@ public:
         QMap<QString, QString> m_names;
         friend PackageDependency;
     };
-
-    PackageDependency() : Model(this) {}
 
     Name name;
     QString version;

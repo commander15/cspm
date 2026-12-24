@@ -56,8 +56,11 @@ PackageResult PackageInstallStep::buildAndInstall(PackageContext context)
     console.out << Qt::endl; // Add a line between build output and step footer
 
     // Register on CMake User Registry
-    if (result == 0)
-        manager->registerWithCMakeUserRegistry(context.package, context.version);
+    if (result != 0)
+        return PackageResult::make(result);
+
+    // Register on CMake User Registry
+    manager->registerWithCMakeUserRegistry(context.package, context.version);
 
     return finalizeInstall(context.installDir);
 }

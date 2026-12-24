@@ -2,7 +2,7 @@
 #define PACKAGESTEP_H
 
 #include <core/command.h>
-#include <pm/package.h>
+#include <build/packagecontext.h>
 
 #include <QString>
 #include <QProcess>

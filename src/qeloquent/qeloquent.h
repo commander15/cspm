@@ -1,34 +1,20 @@
 #ifndef QELOQUENT_ENTRYPOINT_H
 #define QELOQUENT_ENTRYPOINT_H
 
-#include <QEloquent/connection.h>
-#include <QEloquent/migrator.h>
+#include <QEloquent/result.h>
 
-void registerMigrations();
+namespace QEloquent {
+class Connection;
+}
 
 class QEloquentBridge {
+    using Connection = QEloquent::Connection;
+    template<typename T> using Result = QEloquent::Result<T>;
+
 public:
-    static QEloquent::Result<QEloquent::Connection> init(const QString &dbFileName)
-    {
-        using namespace QEloquent;
-
-        // Open database
-        Connection con = Connection::addConnection("pm_db", "sqlite", dbFileName);
-        if (!con.open())
-            return failWith(QEloquent::Error::fromSqlError(con.lastError()));
-
-        // Migrate
-        const Result<int> migratorInit = Migrator::init(con.name());
-        if (!migratorInit)
-            return failWith(migratorInit.error());
-
-        registerMigrations();
-        const Result<int> migrations = Migrator::migrate();
-        if (!migrations)
-            return failWith(migrations.error());
-
-        return con;
-    }
+    static Result<Connection> init(const QString &dbFileName);
+    static Result<int> migrate();
+    static Result<int> seed();
 };
 
 #endif // QELOQUENT_ENTRYPOINT_H

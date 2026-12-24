@@ -1,8 +1,9 @@
 #ifndef PACKAGE_BUILDER_H
 #define PACKAGE_BUILDER_H
 
+#include "packagecontext.h"
+
 #include <core/command.h>
-#include <pm/package.h>
 
 class PackageBuild;
 class PackageStep;
